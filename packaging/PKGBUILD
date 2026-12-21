@@ -1,0 +1,38 @@
+# Maintainer: butukay
+pkgname=lyst
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Minimal native C++20 application launcher built for Sway'
+arch=('x86_64' 'aarch64')
+url='https://github.com/butukay/lyst'
+license=('MIT')
+depends=('gtk3' 'gtk-layer-shell' 'librsvg')
+makedepends=('cmake' 'ninja' 'pkgconf')
+optdepends=('sway: native output detection and bare-Super tap support')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cmake -S "${pkgname}-${pkgver}" -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DLYST_BUILD_TESTS=ON
+    cmake --build build
+}
+
+check() {
+    ctest --test-dir build --output-on-failure -E test_ui
+}
+
+package() {
+    DESTDIR="${pkgdir}" cmake --install build
+    install -Dm644 "${pkgname}-${pkgver}/LICENSE" \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 "${pkgname}-${pkgver}/packaging/lyst.desktop" \
+        "${pkgdir}/usr/share/applications/lyst.desktop"
+    sed -i 's|@BIN@|/usr/bin/lyst|g' "${pkgdir}/usr/share/applications/lyst.desktop"
+    install -Dm644 "${pkgname}-${pkgver}/packaging/lyst.service" \
+        "${pkgdir}/usr/lib/systemd/user/lyst.service"
+    sed -i -e 's|@ROOT@|/usr/share/doc/lyst|g' -e 's|@DAEMON@|/usr/bin/lystd|g' \
+        "${pkgdir}/usr/lib/systemd/user/lyst.service"
+}

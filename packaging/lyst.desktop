@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lyst
+Comment=Find and launch applications
+Exec="@BIN@" toggle
+Icon=lyst
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+NoDisplay=true

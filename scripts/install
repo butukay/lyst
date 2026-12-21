@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Build and install Lyst (native C++20 binaries) for the current user.
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
+CONFIG=${XDG_CONFIG_HOME:-"$HOME/.config"}
+DATA=${XDG_DATA_HOME:-"$HOME/.local/share"}
+STATE=${XDG_STATE_HOME:-"$HOME/.local/state"}/lyst
+BIN_DIR="$HOME/.local/bin"
+BIN="$BIN_DIR/lyst"
+DAEMON="$BIN_DIR/lystd"
+BUILD_DIR="$ROOT/build"
+
+NO_START=false
+NO_INTEGRATE=false
+for arg in "$@"; do
+    case "$arg" in
+        --no-start) NO_START=true ;;
+        --no-integrate) NO_INTEGRATE=true ;;
+        -h|--help)
+            printf 'Usage: %s [--no-start] [--no-integrate]\n' "$0"
+            exit 0
+            ;;
+        *)
+            printf 'Unknown option: %s\n' "$arg" >&2
+            exit 2
+            ;;
+    esac
+done
+
+for tool in cmake pkg-config; do
+    command -v "$tool" >/dev/null || { printf 'Missing build tool: %s\n' "$tool" >&2; exit 1; }
+done
+if ! command -v g++ >/dev/null && ! command -v clang++ >/dev/null; then
+    printf 'Missing C++20 compiler (g++ or clang++).\n' >&2
+    exit 1
+fi
+for mod in gtk+-3.0 gtk-layer-shell-0 gio-unix-2.0 cairo gdk-pixbuf-2.0 pango; do
+    pkg-config --exists "$mod" || { printf 'Missing pkg-config module: %s\n' "$mod" >&2; exit 1; }
+done
+
+GEN_ARGS=()
+if command -v ninja >/dev/null; then
+    GEN_ARGS=(-G Ninja)
+fi
+
+cmake -S "$ROOT" -B "$BUILD_DIR" "${GEN_ARGS[@]}" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DLYST_BUILD_TESTS=OFF
+cmake --build "$BUILD_DIR" --target lyst lystd -j"$(nproc 2>/dev/null || echo 2)"
+
+mkdir -p -- "$BIN_DIR" "$DATA/lyst/assets" "$DATA/applications" \
+    "$DATA/icons/hicolor/scalable/apps" "$CONFIG/systemd/user" "$CONFIG/lyst/icons" "$STATE/backups"
+
+install -m 755 "$BUILD_DIR/lyst" "$BIN.lyst-tmp" && mv -f "$BIN.lyst-tmp" "$BIN"
+install -m 755 "$BUILD_DIR/lystd" "$DAEMON.lyst-tmp" && mv -f "$DAEMON.lyst-tmp" "$DAEMON"
+if command -v strip >/dev/null; then
+    strip --strip-unneeded "$BIN" "$DAEMON" 2>/dev/null || true
+fi
+
+rm -rf -- "$DATA/lyst/assets/icons"
+cp -r -- "$ROOT/assets/icons" "$DATA/lyst/assets/icons"
+
+# Seed ~/.config/lyst/icons/ with default monochrome SVGs without overwriting user edits.
+for svg in "$ROOT"/assets/icons/*.svg; do
+    base=$(basename -- "$svg")
+    [[ -e "$CONFIG/lyst/icons/$base" ]] || cp -- "$svg" "$CONFIG/lyst/icons/$base"
+done
+
+sed -e "s|@ROOT@|$ROOT|g" -e "s|@DAEMON@|$DAEMON|g" \
+    "$ROOT/packaging/lyst.service" > "$CONFIG/systemd/user/lyst.service.lyst-tmp"
+mv -f "$CONFIG/systemd/user/lyst.service.lyst-tmp" "$CONFIG/systemd/user/lyst.service"
+
+sed -e "s|@BIN@|$BIN|g" \
+    "$ROOT/packaging/lyst.desktop" > "$DATA/applications/lyst.desktop.lyst-tmp"
+mv -f "$DATA/applications/lyst.desktop.lyst-tmp" "$DATA/applications/lyst.desktop"
+
+if [[ -f $ROOT/assets/lyst.svg ]]; then
+    install -m 644 "$ROOT/assets/lyst.svg" "$DATA/icons/hicolor/scalable/apps/lyst.svg"
+fi
+
+if ! "$NO_INTEGRATE"; then
+    STAMP=$(date +%Y%m%d-%H%M%S)
+    SWAY_CFG="$CONFIG/sway/config"
+    if [[ -f $SWAY_CFG ]] && grep -qE '^set[[:space:]]+\$menu[[:space:]]+fuzzel[[:space:]]*$' "$SWAY_CFG"; then
+        cp -p -- "$SWAY_CFG" "$STATE/backups/sway-config.$STAMP"
+        sed -E "s|^set[[:space:]]+\\\$menu[[:space:]]+fuzzel[[:space:]]*$|set \$menu $BIN toggle|" \
+            "$SWAY_CFG" > "$SWAY_CFG.lyst-tmp"
+        mv -f "$SWAY_CFG.lyst-tmp" "$SWAY_CFG"
+    fi
+    WAYBAR_CFG="$CONFIG/sway/waybar/config"
+    if [[ -f $WAYBAR_CFG ]] && grep -q '"on-click"[[:space:]]*:[[:space:]]*"fuzzel"' "$WAYBAR_CFG"; then
+        cp -p -- "$WAYBAR_CFG" "$STATE/backups/waybar-config.$STAMP"
+        sed -E "s|(\"on-click\"[[:space:]]*:[[:space:]]*)\"fuzzel\"|\\1\"$BIN toggle\"|" \
+            "$WAYBAR_CFG" > "$WAYBAR_CFG.lyst-tmp"
+        mv -f "$WAYBAR_CFG.lyst-tmp" "$WAYBAR_CFG"
+    fi
+fi
+
+if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
+    systemctl --user daemon-reload
+    ENV_VARS=()
+    for key in WAYLAND_DISPLAY DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_RUNTIME_DIR; do
+        [[ -n ${!key:-} ]] && ENV_VARS+=("$key")
+    done
+    if (( ${#ENV_VARS[@]} )); then
+        systemctl --user import-environment "${ENV_VARS[@]}"
+    fi
+    if ! "$NO_START"; then
+        WAS_ACTIVE=false
+        systemctl --user is-active --quiet lyst.service && WAS_ACTIVE=true
+        systemctl --user enable --now lyst.service
+        "$WAS_ACTIVE" && systemctl --user restart lyst.service
+    fi
+elif ! "$NO_START"; then
+    printf 'User systemd is unavailable. Lyst will start on first "%s toggle".\n' "$BIN"
+fi
+
+if [[ -n ${SWAYSOCK:-} ]] && ! "$NO_INTEGRATE" && command -v swaymsg >/dev/null; then
+    swaymsg reload >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null; then
+    update-desktop-database "$DATA/applications" >/dev/null 2>&1 || true
+fi
+
+printf 'Lyst installed: %s (daemon: %s)\n' "$BIN" "$DAEMON"
+printf 'Config: %s/lyst/config.toml\n' "$CONFIG"
