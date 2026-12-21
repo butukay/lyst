@@ -52,8 +52,18 @@ main() {
     trap "$cleanup_command" EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
+    local tag=${LYST_VERSION:-}
+    if [[ -z $tag ]]; then
+        local release_url
+        release_url=$(curl --fail --silent --show-error --location --retry 2 \
+            -o /dev/null -w '%{url_effective}' \
+            'https://github.com/butukay/lyst/releases/latest')
+        tag=${release_url##*/}
+        [[ -n $tag && $tag != latest && $tag != releases ]] ||
+            fail 'Failed to resolve the latest Lyst release.'
+    fi
     curl --fail --silent --show-error --location --retry 2 \
-        'https://codeload.github.com/butukay/lyst/tar.gz/refs/heads/main' \
+        "https://github.com/butukay/lyst/archive/refs/tags/${tag}.tar.gz" \
         --output "$stage/source.tar.gz"
     mkdir -- "$stage/source"
     tar -xzf "$stage/source.tar.gz" -C "$stage/source" --strip-components=1

@@ -35,10 +35,10 @@
 
 ## Install
 
-### One-line installer (Arch, Debian/Ubuntu, Fedora)
+### One-line installer (latest release — Arch, Debian/Ubuntu, Fedora)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/butukay/lyst/refs/heads/main/install.sh | bash
+curl -fsSL https://github.com/butukay/lyst/releases/latest/download/install.sh | bash
 ```
 
 Pass `--integrate` to replace existing `fuzzel` bindings in Sway and Waybar, or `--no-start` to skip starting the user service.
