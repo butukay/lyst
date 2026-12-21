@@ -10,6 +10,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(LYST_ENABLE_LTO "Enable Link-Time Optimization for Release builds" ON)
+option(LYST_BUILD_TESTS "Build automated test suite" ON)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0)
@@ -92,3 +93,38 @@ include(GNUInstallDirs)
 install(TARGETS lyst lystd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY assets/icons DESTINATION ${CMAKE_INSTALL_DATADIR}/lyst)
 install(FILES assets/lyst.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+
+if(LYST_BUILD_TESTS)
+    enable_testing()
+
+    add_executable(test_common tests/test_common.cpp)
+    target_link_libraries(test_common PRIVATE lyst_common)
+    target_compile_options(test_common PRIVATE ${LYST_COMPILE_FLAGS})
+    add_test(NAME test_common COMMAND test_common)
+
+    add_executable(test_catalog tests/test_catalog.cpp)
+    target_link_libraries(test_catalog PRIVATE lyst_daemon_lib)
+    target_compile_options(test_catalog PRIVATE ${LYST_COMPILE_FLAGS})
+    add_test(NAME test_catalog COMMAND test_catalog)
+
+    add_executable(test_icons tests/test_icons.cpp)
+    target_link_libraries(test_icons PRIVATE lyst_daemon_lib)
+    target_compile_options(test_icons PRIVATE ${LYST_COMPILE_FLAGS})
+    add_test(NAME test_icons COMMAND test_icons)
+    set_tests_properties(test_icons PROPERTIES ENVIRONMENT "LYST_ASSETS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/assets/icons;LYST_USER_ICONS_DIR=/nonexistent")
+
+    add_executable(test_ipc tests/test_ipc.cpp)
+    target_link_libraries(test_ipc PRIVATE lyst_daemon_lib)
+    target_compile_options(test_ipc PRIVATE ${LYST_COMPILE_FLAGS})
+    add_test(NAME test_ipc COMMAND test_ipc)
+
+    add_executable(test_ui tests/test_ui.cpp)
+    target_link_libraries(test_ui PRIVATE lyst_daemon_lib)
+    target_compile_options(test_ui PRIVATE ${LYST_COMPILE_FLAGS})
+    add_test(NAME test_ui COMMAND test_ui)
+    set_tests_properties(test_ui PROPERTIES ENVIRONMENT "LYST_ASSETS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/assets/icons")
+
+    add_executable(lyst_bench tests/bench.cpp)
+    target_link_libraries(lyst_bench PRIVATE lyst_daemon_lib)
+    target_compile_options(lyst_bench PRIVATE ${LYST_COMPILE_FLAGS})
+endif()

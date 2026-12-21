@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Reproducible memory, binary size, CLI IPC latency, and microbenchmark suite for Lyst.
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
+BUILD_DIR="$ROOT/build"
+
+GEN_ARGS=()
+command -v ninja >/dev/null && GEN_ARGS=(-G Ninja)
+
+cmake -S "$ROOT" -B "$BUILD_DIR" "${GEN_ARGS[@]}" -DCMAKE_BUILD_TYPE=Release -DLYST_BUILD_TESTS=ON >/dev/null
+cmake --build "$BUILD_DIR" --target lyst lystd lyst_bench -j"$(nproc 2>/dev/null || echo 2)" >/dev/null
+
+echo "=== Binary sizes (stripped copy) ==="
+TMP_BIN=$(mktemp -d)
+trap 'rm -rf -- "$TMP_BIN"' EXIT
+cp "$BUILD_DIR/lyst" "$TMP_BIN/lyst"
+cp "$BUILD_DIR/lystd" "$TMP_BIN/lystd"
+command -v strip >/dev/null && strip --strip-unneeded "$TMP_BIN/lyst" "$TMP_BIN/lystd" 2>/dev/null || true
+printf '  lyst  (CLI):    %s\n' "$(du -h "$TMP_BIN/lyst" | cut -f1)"
+printf '  lystd (daemon): %s\n' "$(du -h "$TMP_BIN/lystd" | cut -f1)"
+printf '  lyst  shared libs: %s\n' "$(ldd "$TMP_BIN/lyst" | grep -c '=>')"
+
+echo ""
+echo "=== Core C++ microbenchmarks ==="
+"$BUILD_DIR/lyst_bench"
+
+if [[ -n ${WAYLAND_DISPLAY:-} && -n ${XDG_RUNTIME_DIR:-} && -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then
+    echo ""
+    echo "=== Isolated lystd idle memory & CLI IPC latency (100 calls) ==="
+    RT_DIR=$(mktemp -d)
+    ln -s "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$RT_DIR/$WAYLAND_DISPLAY"
+    XDG_RUNTIME_DIR="$RT_DIR" GDK_BACKEND=wayland "$BUILD_DIR/lystd" &
+    DPID=$!
+    for _ in $(seq 1 60); do
+        [[ -S "$RT_DIR/lyst/control.sock" ]] && break
+        sleep 0.02
+    done
+
+    if kill -0 "$DPID" 2>/dev/null; then
+        RSS=$(awk '/^VmRSS:/ {printf "%.1f MB", $2/1024}' "/proc/$DPID/status")
+        PSS=$(awk '/^Pss:/ {printf "%.1f MB", $2/1024}' "/proc/$DPID/smaps_rollup")
+        PRIV=$(awk '/^Private_Dirty:/ {printf "%.1f MB", $2/1024}' "/proc/$DPID/smaps_rollup")
+        printf '  lystd idle VmRSS:         %s\n' "$RSS"
+        printf '  lystd idle PSS:           %s\n' "$PSS"
+        printf '  lystd idle Private_Dirty: %s\n' "$PRIV"
+
+        # Measure 100 IPC status calls using nanosecond timestamps
+        TIMES=()
+        for _ in $(seq 1 100); do
+            t0=$(date +%s%N)
+            XDG_RUNTIME_DIR="$RT_DIR" "$BUILD_DIR/lyst" status >/dev/null
+            t1=$(date +%s%N)
+            TIMES+=($(( (t1 - t0) / 1000 )))
+        done
+        SORTED=($(printf '%s\n' "${TIMES[@]}" | sort -n))
+        P50=${SORTED[49]}
+        P95=${SORTED[94]}
+        P99=${SORTED[98]}
+        printf '  lyst status IPC latency:  p50=%.2f ms  p95=%.2f ms  p99=%.2f ms\n' \
+            "$(awk -v v="$P50" 'BEGIN{print v/1000}')" \
+            "$(awk -v v="$P95" 'BEGIN{print v/1000}')" \
+            "$(awk -v v="$P99" 'BEGIN{print v/1000}')"
+
+        XDG_RUNTIME_DIR="$RT_DIR" "$BUILD_DIR/lyst" quit >/dev/null || true
+        wait "$DPID" 2>/dev/null || true
+    fi
+    rm -rf -- "$RT_DIR"
+fi

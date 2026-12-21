@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc-release
+            cxx: g++
+            build_type: Release
+            extra_cmake: "-DLYST_ENABLE_LTO=ON"
+            sanitizers: false
+          - name: clang-release
+            cxx: clang++
+            build_type: Release
+            extra_cmake: "-DLYST_ENABLE_LTO=OFF"
+            sanitizers: false
+          - name: gcc-asan-ubsan
+            cxx: g++
+            build_type: Debug
+            extra_cmake: >-
+              -DLYST_ENABLE_LTO=OFF
+              -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+              -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+            sanitizers: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ clang pkg-config \
+            libgtk-3-dev libgtk-layer-shell-dev librsvg2-common \
+            xvfb xauth fonts-cantarell
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DLYST_BUILD_TESTS=ON \
+            ${{ matrix.extra_cmake }}
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Run pure C++ tests under LeakSanitizer
+        if: matrix.sanitizers
+        run: |
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+          ./build/test_common
+
+      - name: Run full test suite (offscreen GTK3 via Xvfb)
+        run: |
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 \
+          UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+          xvfb-run -a ctest --test-dir build --output-on-failure -V
