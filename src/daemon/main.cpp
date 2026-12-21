@@ -2,6 +2,7 @@
 #include "common/config.hpp"
 #include "common/ipc.hpp"
 #include "server.hpp"
+#include "super_tap.hpp"
 #include "ui.hpp"
 
 #include <glib-unix.h>
@@ -78,6 +79,9 @@ int main(int argc, char** argv) {
 
     lyst::Launcher launcher;
 
+    lyst::SuperTap super_tap([&]() { launcher.dispatch("toggle"); });
+    super_tap.start();
+
     lyst::ControlServer server(rt_dir / "control.sock", [&](std::string_view command) {
         if (command != "status") launcher.dispatch(command);
         return launcher.status();
@@ -100,6 +104,7 @@ int main(int argc, char** argv) {
 
     g_source_remove(sigterm);
     g_source_remove(sigint);
+    super_tap.stop();
     server.stop();
     lock.release();
     return 0;

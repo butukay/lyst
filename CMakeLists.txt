@@ -56,6 +56,7 @@ target_link_options(lyst PRIVATE ${LYST_LINK_FLAGS})
 add_library(lyst_daemon_lib STATIC
     src/daemon/catalog.cpp
     src/daemon/icons.cpp
+    src/daemon/super_tap.cpp
     src/daemon/sway_ipc.cpp
     src/daemon/theme.cpp
     src/daemon/ui.cpp
