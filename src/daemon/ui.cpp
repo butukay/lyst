@@ -527,12 +527,14 @@ void Launcher::hide() {
 }
 
 int Launcher::total_rows() const {
-    return static_cast<int>(results_.size());
+    return static_cast<int>(results_.size()) + (calc_result_.has_value() ? 1 : 0);
 }
 
 const AppEntry* Launcher::selected_app() const {
-    if (selected_ >= 0 && static_cast<size_t>(selected_) < results_.size()) {
-        return &results_[static_cast<size_t>(selected_)];
+    int offset = calc_result_.has_value() ? 1 : 0;
+    int app_idx = selected_ - offset;
+    if (app_idx >= 0 && static_cast<size_t>(app_idx) < results_.size()) {
+        return &results_[static_cast<size_t>(app_idx)];
     }
     return nullptr;
 }
@@ -635,6 +637,7 @@ void Launcher::clear_content() {
     }
     g_list_free(children);
     results_.clear();
+    calc_result_.reset();
     selected_ = 0;
     listbox_ = nullptr;
     editor_fields_.clear();
@@ -652,9 +655,11 @@ void Launcher::render(std::optional<std::string> selected) {
 
     auto all_apps = catalog_->all(/*include_hidden=*/true);
     if (view_ == "main") {
+        calc_result_ = calc::evaluate(query);
         results_ = catalog_->search(query, all_apps.size());
     } else {
-            std::unordered_set<std::string> empty_hidden;
+        calc_result_.reset();
+        std::unordered_set<std::string> empty_hidden;
         auto apps = utf8::trim_view(query).empty() ? all_apps : catalog_->search(query, all_apps.size(), &empty_hidden);
         if (view_ == "hidden") {
             std::vector<AppEntry> only_hidden;
@@ -667,7 +672,11 @@ void Launcher::render(std::optional<std::string> selected) {
         }
     }
 
-    message(app_count(results_.size()));
+    if (results_.empty() && calc_result_) {
+        message("Calculator");
+    } else {
+        message(app_count(results_.size()));
+    }
     int count = total_rows();
     if (count == 0) {
         update_footer_actions();
@@ -706,10 +715,15 @@ void Launcher::render(std::optional<std::string> selected) {
 
         gtk_box_pack_start(GTK_BOX(content_), listbox_, FALSE, FALSE, 0);
 
+        int offset = 0;
+        if (calc_result_) {
+            add_calc_row(*calc_result_);
+            offset = 1;
+        }
         for (size_t i = 0; i < results_.size(); ++i) {
             add_row(results_[i], static_cast<int>(i));
             if (selected && results_[i].id == *selected) {
-                selected_ = static_cast<int>(i);
+                selected_ = static_cast<int>(i) + offset;
             }
         }
         GtkListBoxRow* row = gtk_list_box_get_row_at_index(GTK_LIST_BOX(listbox_), selected_);
@@ -733,6 +747,29 @@ void Launcher::render(std::optional<std::string> selected) {
         }
     }
     gtk_widget_show_all(content_);
+}
+
+void Launcher::add_calc_row(const calc::Result& calc) {
+    GtkWidget* row = gtk_list_box_row_new();
+    gtk_widget_set_can_focus(row, FALSE);
+    GtkWidget* inner = make_box(GTK_ORIENTATION_HORIZONTAL, theme::kIconTextGap, "result");
+
+    GtkWidget* icon = icons::create_ui_icon_widget("calc", theme::kAppIconSize);
+    add_css_class(icon, "app-icon");
+    gtk_box_pack_start(GTK_BOX(inner), icon, FALSE, FALSE, 0);
+
+    GtkWidget* texts = make_box(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(texts), make_label(calc.formatted, "calc-title", 0.0f, true), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(texts), make_label(calc.expression, "app-detail", 0.0f, true), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(inner), texts, TRUE, TRUE, 0);
+
+    GtkWidget* enter_hint = icons::create_ui_icon_widget("enter", 14);
+    add_css_class(enter_hint, "row-enter");
+    gtk_box_pack_start(GTK_BOX(inner), enter_hint, FALSE, FALSE, 0);
+
+    gtk_container_add(GTK_CONTAINER(row), inner);
+    gtk_container_add(GTK_CONTAINER(listbox_), row);
 }
 
 void Launcher::add_row(const AppEntry& entry, int index) {
@@ -798,8 +835,10 @@ bool Launcher::handle_list_button_press(guint button, double y) {
     GtkListBoxRow* row = gtk_list_box_get_row_at_y(GTK_LIST_BOX(listbox_), static_cast<gint>(y));
     if (!row) return false;
     int idx = gtk_list_box_row_get_index(row);
-    if (idx < 0 || static_cast<size_t>(idx) >= results_.size()) return false;
-    AppEntry copy = results_[static_cast<size_t>(idx)];
+    int offset = calc_result_.has_value() ? 1 : 0;
+    int app_idx = idx - offset;
+    if (app_idx < 0 || static_cast<size_t>(app_idx) >= results_.size()) return false;
+    AppEntry copy = results_[static_cast<size_t>(app_idx)];
     edit_app(&copy);
     return true;
 }
@@ -828,8 +867,22 @@ void Launcher::activate(std::optional<int> index) {
     int n = total_rows();
     if (idx < 0 || idx >= n) return;
 
-    if (idx < 0 || static_cast<size_t>(idx) >= results_.size()) return;
-    AppEntry entry = results_[static_cast<size_t>(idx)];
+    if (calc_result_ && idx == 0) {
+        std::string raw = calc_result_->raw;
+        if (copy_hook_) {
+            copy_hook_(raw);
+        } else if (GdkDisplay* display = gdk_display_get_default()) {
+            GtkClipboard* cb = gtk_clipboard_get_for_display(display, GDK_SELECTION_CLIPBOARD);
+            gtk_clipboard_set_text(cb, raw.c_str(), static_cast<gint>(raw.size()));
+            gtk_clipboard_store(cb);
+        }
+        hide();
+        return;
+    }
+
+    int app_idx = idx - (calc_result_.has_value() ? 1 : 0);
+    if (app_idx < 0 || static_cast<size_t>(app_idx) >= results_.size()) return;
+    AppEntry entry = results_[static_cast<size_t>(app_idx)];
     if (view_ == "app_manager") {
         edit_app(&entry);
     } else if (view_ == "hidden") {
@@ -851,7 +904,17 @@ void Launcher::activate(std::optional<int> index) {
 }
 
 void Launcher::update_footer_actions() {
+    bool is_calc = (view_ == "main" && calc_result_.has_value() && selected_ == 0);
     const AppEntry* app = selected_app();
+
+    if (is_calc) {
+        gtk_widget_set_visible(move_button_, FALSE);
+        gtk_widget_set_visible(pin_button_, FALSE);
+        gtk_widget_set_visible(edit_button_, FALSE);
+        gtk_label_set_text(GTK_LABEL(action_text_), "Copy");
+        gtk_widget_set_visible(open_button_, TRUE);
+        return;
+    }
 
     if (view_ == "main") {
         gtk_widget_set_visible(open_button_, FALSE);

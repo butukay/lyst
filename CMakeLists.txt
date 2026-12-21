@@ -35,6 +35,7 @@ set(LYST_LINK_FLAGS
 
 # Zero-GUI, zero-GLib core library used by both the tiny `lyst` CLI and `lystd`.
 add_library(lyst_common STATIC
+    src/common/calc.cpp
     src/common/json.cpp
     src/common/toml.cpp
     src/common/shlex.cpp

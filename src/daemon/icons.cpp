@@ -625,6 +625,10 @@ void paint_ui_icon(cairo_t* cr, std::string_view name, double x, double y, doubl
     } else if (name == "pin") {
         line({{8, 3}, {16, 3}, {15, 9}, {18, 13}, {6, 13}, {9, 9}, {8, 3}});
         line({{12, 13}, {12, 21}});
+    } else if (name == "calc") {
+        // Minimalist rounded calculator / equals glyph
+        line({{5, 8.5}, {19, 8.5}});
+        line({{5, 15.5}, {19, 15.5}});
     } else if (name == "folder") {
         line({{3, 7}, {3, 18}, {21, 18}, {21, 9}, {11, 9}, {9, 6.5}, {3, 6.5}, {3, 7}});
     }

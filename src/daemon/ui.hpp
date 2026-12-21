@@ -1,6 +1,7 @@
 #pragma once
 
 #include "catalog.hpp"
+#include "common/calc.hpp"
 #include "common/config.hpp"
 #include "common/json.hpp"
 
@@ -67,6 +68,7 @@ public:
     void set_visible_for_test(bool v) { visible_ = v; }
     const std::string& view() const { return view_; }
     const std::vector<AppEntry>& results() const { return results_; }
+    const std::optional<calc::Result>& calc_result() const { return calc_result_; }
     int selected() const { return selected_; }
     std::optional<std::string> selected_id() const;
     const std::string& editing_id() const { return editing_id_; }
@@ -116,6 +118,7 @@ private:
     void remember(std::optional<std::string> selected = std::nullopt);
     void set_view(std::string_view view, std::string_view title = "", std::string_view query = "");
     void clear_content();
+    void add_calc_row(const calc::Result& calc);
     void add_row(const AppEntry& entry, int app_index);
     const AppEntry* selected_app() const;
     int total_rows() const;
@@ -137,6 +140,7 @@ private:
     std::string view_ = "main";
     std::vector<TrailItem> trail_;
     std::vector<AppEntry> results_;
+    std::optional<calc::Result> calc_result_;
     int selected_ = 0;
     std::string editing_id_;
 
