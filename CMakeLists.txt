@@ -18,11 +18,23 @@ set(LYST_COMPILE_FLAGS
     -fno-rtti
 )
 
+set(LYST_LINK_FLAGS
+    -Wl,--gc-sections
+    -Wl,--as-needed
+)
+
 add_library(lyst_common STATIC
     src/common/json.cpp
     src/common/toml.cpp
     src/common/shlex.cpp
     src/common/utf8.cpp
+    src/common/config.cpp
+    src/common/ipc.cpp
 )
 target_include_directories(lyst_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(lyst_common PRIVATE ${LYST_COMPILE_FLAGS})
+
+add_executable(lyst src/cli/main.cpp)
+target_link_libraries(lyst PRIVATE lyst_common)
+target_compile_options(lyst PRIVATE ${LYST_COMPILE_FLAGS})
+target_link_options(lyst PRIVATE ${LYST_LINK_FLAGS})
