@@ -1,4 +1,4 @@
-# Maintainer: butukay
+# Maintainer: Vlad Lisov <butukay@gmail.com>
 pkgname=lyst
 pkgver=0.1.0
 pkgrel=1
@@ -6,11 +6,11 @@ pkgdesc='Minimal native C++20 application launcher built for Sway'
 arch=('x86_64' 'aarch64')
 url='https://github.com/butukay/lyst'
 license=('MIT')
-depends=('gtk3' 'gtk-layer-shell' 'librsvg')
+depends=('gtk3' 'gtk-layer-shell' 'librsvg' 'gcc-libs' 'glibc')
 makedepends=('cmake' 'ninja' 'pkgconf')
 optdepends=('sway: native output detection and bare-Super tap support')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('0a1b650704f004e4dfc61636a31388b648294a33165bcc0d4fc33612e354f48f')
 
 build() {
     cmake -S "${pkgname}-${pkgver}" -B build -G Ninja \
@@ -28,6 +28,8 @@ package() {
     DESTDIR="${pkgdir}" cmake --install build
     install -Dm644 "${pkgname}-${pkgver}/LICENSE" \
         "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 "${pkgname}-${pkgver}/README.md" \
+        "${pkgdir}/usr/share/doc/${pkgname}/README.md"
     install -Dm644 "${pkgname}-${pkgver}/packaging/lyst.desktop" \
         "${pkgdir}/usr/share/applications/lyst.desktop"
     sed -i 's|@BIN@|/usr/bin/lyst|g' "${pkgdir}/usr/share/applications/lyst.desktop"
