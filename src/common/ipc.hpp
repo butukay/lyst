@@ -9,7 +9,7 @@
 
 namespace lyst::ipc {
 
-inline constexpr const char* kVersion = "0.1.0";
+inline constexpr const char* kVersion = "0.1.1";
 
 // Secure runtime directory: ${XDG_RUNTIME_DIR:-/tmp/lyst-<uid>}/lyst with mode 0700.
 // Throws std::runtime_error if directory is a symlink or owned by another user.

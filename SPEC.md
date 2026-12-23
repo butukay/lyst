@@ -1,4 +1,4 @@
-# Lyst Technical Specification (v0.1.0)
+# Lyst Technical Specification (v0.1.1)
 
 This document defines the architecture, IPC protocol, configuration schema, search algorithm, instant calculator, Sway bare-Super tap detector, icon rendering pipeline, UI invariants, resource budgets, and security model of **Lyst** (C++20 implementation built for Sway).
 

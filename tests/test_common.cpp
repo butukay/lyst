@@ -254,6 +254,23 @@ time = 10:25:00
         ASSERT((st.st_mode & 0777) == 0600);
     }
 
+    // 12b. Config: save preserves symlinked config.toml (Stow / dotfiles friendly)
+    {
+        TempDir dir;
+        auto target_path = dir.path / "dotfiles/lyst/config.toml";
+        auto link_path = dir.path / "home/.config/lyst/config.toml";
+        write_file(target_path, "[window]\nwidth = 640\n");
+        std::filesystem::create_directories(link_path.parent_path());
+        std::filesystem::create_symlink(target_path, link_path);
+
+        Config cfg(link_path);
+        cfg.set_window_int("width", 720);
+
+        ASSERT(std::filesystem::is_symlink(link_path));
+        ASSERT(std::filesystem::canonical(link_path) == std::filesystem::canonical(target_path));
+        ASSERT(Config(target_path).window().width == 720);
+    }
+
     // 13. Config: invalid TOML reported with defaults
     {
         TempDir dir;

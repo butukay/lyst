@@ -1140,7 +1140,10 @@ void Launcher::edit_app(const AppEntry* entry_ptr) {
                 gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), filter);
                 auto icons_dir = ipc::resolve_user_icons_dir();
                 std::error_code ec;
-                if (std::filesystem::is_directory(icons_dir, ec)) {
+                if (!std::filesystem::is_directory(icons_dir, ec)) {
+                    icons_dir = ipc::resolve_assets_dir();
+                }
+                if (!icons_dir.empty() && std::filesystem::is_directory(icons_dir, ec)) {
                     gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dialog), icons_dir.c_str());
                 }
                 if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {

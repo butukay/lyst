@@ -442,7 +442,16 @@ void Config::save() {
     errors_.insert(errors_.end(), val_errors.begin(), val_errors.end());
 
     std::error_code ec;
-    std::filesystem::create_directories(path_.parent_path(), ec);
+    std::filesystem::path target_path = path_;
+    if (std::filesystem::is_symlink(path_, ec) && !ec) {
+        auto resolved = std::filesystem::canonical(path_, ec);
+        if (!ec && !resolved.empty()) {
+            target_path = std::move(resolved);
+        }
+        ec.clear();
+    }
+
+    std::filesystem::create_directories(target_path.parent_path(), ec);
     if (ec) {
         throw std::runtime_error("Cannot create config directory: " + ec.message());
     }
@@ -482,7 +491,7 @@ void Config::save() {
     }
 
     std::string content = out.str();
-    std::string tmpl = (path_.parent_path() / ".config-XXXXXX").string();
+    std::string tmpl = (target_path.parent_path() / ".config-XXXXXX").string();
     std::vector<char> tmpl_buf(tmpl.begin(), tmpl.end());
     tmpl_buf.push_back('\0');
 
@@ -515,7 +524,7 @@ void Config::save() {
     }
     close(fd);
 
-    if (rename(temp_path.c_str(), path_.c_str()) != 0) {
+    if (rename(temp_path.c_str(), target_path.c_str()) != 0) {
         int err = errno;
         unlink(temp_path.c_str());
         throw std::runtime_error(std::string("rename failed: ") + std::strerror(err));

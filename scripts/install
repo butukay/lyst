@@ -51,7 +51,7 @@ cmake -S "$ROOT" -B "$BUILD_DIR" "${GEN_ARGS[@]}" \
 cmake --build "$BUILD_DIR" --target lyst lystd -j"$(nproc 2>/dev/null || echo 2)"
 
 mkdir -p -- "$BIN_DIR" "$DATA/lyst/assets" "$DATA/applications" \
-    "$DATA/icons/hicolor/scalable/apps" "$CONFIG/systemd/user" "$CONFIG/lyst/icons" "$STATE/backups"
+    "$DATA/icons/hicolor/scalable/apps" "$CONFIG/systemd/user" "$STATE/backups"
 
 install -m 755 "$BUILD_DIR/lyst" "$BIN.lyst-tmp" && mv -f "$BIN.lyst-tmp" "$BIN"
 install -m 755 "$BUILD_DIR/lystd" "$DAEMON.lyst-tmp" && mv -f "$DAEMON.lyst-tmp" "$DAEMON"
@@ -61,12 +61,6 @@ fi
 
 rm -rf -- "$DATA/lyst/assets/icons"
 cp -r -- "$ROOT/assets/icons" "$DATA/lyst/assets/icons"
-
-# Seed ~/.config/lyst/icons/ with default monochrome SVGs without overwriting user edits.
-for svg in "$ROOT"/assets/icons/*.svg; do
-    base=$(basename -- "$svg")
-    [[ -e "$CONFIG/lyst/icons/$base" ]] || cp -- "$svg" "$CONFIG/lyst/icons/$base"
-done
 
 sed -e "s|@ROOT@|$ROOT|g" -e "s|@DAEMON@|$DAEMON|g" \
     "$ROOT/packaging/lyst.service" > "$CONFIG/systemd/user/lyst.service.lyst-tmp"

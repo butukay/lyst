@@ -27,7 +27,7 @@
 - **Built for Sway** — Targets the focused output directly via `$SWAYSOCK` and handles bare-`Super` tap (`< 200 ms`) in-process without breaking `Super+drag` or `Super+<key>`.
 - **Instant calculator** — Type `1920 / 16 * 9`, `100 + 15%`, `sqrt(144)`, or `0xff + 1`, then press `Enter` to copy the result.
 - **Bilingual fuzzy search** — Handles typos, aliases, and **QWERTY ↔ ЙЦУКЕН** layout switches automatically (`сркщьу` finds Chrome).
-- **Monochrome icons you control** — Default SVGs live in `~/.config/lyst/icons/` for direct editing with live reload; other app icons are auto-tinted to match your theme.
+- **Monochrome icons you control** — Ships with crisp monochrome SVGs in `~/.local/share/lyst/assets/icons` (or `/usr/share/lyst/icons`), auto-tints other app icons to match your theme, and supports live overrides in `~/.config/lyst/icons/`.
 - **Built-in settings & app editor** — Switch between 7 themes, pin and reorder apps, or override titles, icons, commands, and aliases without editing `.desktop` files.
 - **Zero-bloat C++20** — No Python, Electron, or third-party JSON/TOML libraries; `lyst` CLI links only `libc` and `libstdc++`.
 
