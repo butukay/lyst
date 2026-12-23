@@ -1,6 +1,6 @@
 # Maintainer: Vlad Lisov <butukay@gmail.com>
 pkgname=lyst
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Minimal native C++20 application launcher built for Sway'
 arch=('x86_64' 'aarch64')
@@ -10,7 +10,7 @@ depends=('gtk3' 'gtk-layer-shell' 'librsvg' 'gcc-libs' 'glibc')
 makedepends=('cmake' 'ninja' 'pkgconf')
 optdepends=('sway: native output detection and bare-Super tap support')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('0a1b650704f004e4dfc61636a31388b648294a33165bcc0d4fc33612e354f48f')
+sha256sums=('9949e0ee40a7816289fba8c9431f868aff969b0dcf747364dee2a4b7a5f304be')
 
 build() {
     cmake -S "${pkgname}-${pkgver}" -B build -G Ninja \
